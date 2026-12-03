@@ -102,11 +102,11 @@ fi
 # default (or a discovered configuration file) applies.
 if [ -n "$format" ]; then
     case "$format" in
-        table|json|csv)
+        table|json|csv|sarif)
             add_flag_values "--format" "$format"
             ;;
         *)
-            echo "error: invalid format '$format' (expected table, json, or csv)" >&2
+            echo "error: invalid format '$format' (expected table, json, csv, or sarif)" >&2
             exit 2
             ;;
     esac
@@ -144,6 +144,6 @@ if [ -n "$config" ]; then
     add_flag_values "--config" "$config"
 fi
 
-# Unquoted $args on purpose: each space-separated value (glob patterns,
-# domains) must become its own CLI argument.
+# Split space-separated values into CLI arguments and let the CLI expand globs.
+set -f
 exec node "$cli" $args

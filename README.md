@@ -31,7 +31,7 @@ These URLs represent real external dependencies that can impact security, availa
 - **🌐 Common Language Support**: JavaScript, TypeScript, Java, C/C++, C#, HTML, CSS, Python, PHP, Ruby, Go, Scala, JSON, XML, TOML, Bash, Kotlin, and more
 - **🌳 AST-Based Parsing**: Uses Tree-sitter for accurate tokenization and context-aware URL detection
 - **🚀 High Performance**: Concurrent file processing with configurable concurrency limits
-- **📊 Multiple Output Formats**: Table, JSON, and CSV output with customizable formatting
+- **📊 Multiple Output Formats**: Table, JSON, CSV, CycloneDX, and SARIF for code scanning
 - **🎯 Advanced Filtering**: Domain allowlists/blocklists with wildcard support, protocol filtering, and regex fallback
 - **📍 Precise Location Tracking**: Line numbers, columns, and character positions for each URL
 - **🔍 Context Detection**: Finds URLs in string literals, comments, and appropriate language constructs
@@ -123,7 +123,7 @@ const customLanguageManager = new LanguageManager(undefined, [
 | `-i, --ignore-domains <domains...>` | Additional domains to ignore (supports wildcards, always includes `www.w3.org`) | `[]` |
 | `--include-comments` | Also scan commented-out lines for URLs | `false` |
 | `--include-non-fqdn` | Include non-fully qualified domain names like "localhost" | `false` |
-| `-f, --format <format>` | Output format: `table`, `json`, or `csv` | `"table"` |
+| `-f, --format <format>` | Output format: `table`, `json`, `csv`, `cyclonedx`, or `sarif` | `"table"` |
 | `-o, --output <file>` | Output file path (stdout if not specified) | `null` |
 | `-q, --quiet` | Run in quiet mode with no console output | `false` |
 | `--results-only` | Show only results, suppressing progress and info messages | `false` |
@@ -241,7 +241,12 @@ url-detector --scan "src/**/*" --format json --output results.json
 
 # CSV output for spreadsheet analysis
 url-detector --scan "src/**/*" --format csv --output urls.csv
+
+# SARIF 2.1.0 output for GitHub code scanning (run from the repository root)
+url-detector --scan "src/**/*" --format sarif --output scan-results.sarif
 ```
+
+SARIF reports each URL occurrence with its file, line, and column. Scans with no findings produce an empty SARIF report so GitHub can close alerts from earlier scans.
 
 ### CI/CD Integration
 
@@ -282,7 +287,7 @@ interface DetectorOptionsConfig {
     includeNonFqdn?: boolean;         // Include non-FQDN domains like "localhost" (default: false)
     
     // Output options  
-    format?: 'table' | 'json' | 'csv'; // Output format (default: "table")
+    format?: 'table' | 'json' | 'csv' | 'cyclonedx' | 'sarif'; // Output format (default: "table")
     output?: string | null;           // Output file path (default: null)
     
     // Control options
@@ -381,7 +386,7 @@ src/
 ├── urlDetector.ts       # Core URL detection logic
 ├── languageManager.ts   # Language/parser management
 ├── urlFilter.ts         # URL filtering and validation
-├── outputFormatter.ts   # Output formatting (table/json/csv)
+├── outputFormatter.ts   # Output formatting (table, JSON, CSV, CycloneDX, SARIF)
 ├── options.ts          # Configuration options
 └── logger.ts           # Logging interfaces
 
@@ -486,6 +491,43 @@ jobs:
 **Note**: Pin the `version` input (and, once release tags exist, the action
 ref) for reproducible scans.
 
+### Upload findings to GitHub code scanning
+
+Run this workflow once a release with SARIF support is published to npm. On pushes to `main`, it uploads URL findings to the repository's **Security → Code scanning** page. See [GitHub's code scanning availability requirements](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning).
+
+```yaml
+name: URL code scanning
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  scan-urls:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Generate SARIF report
+        uses: morganstanley/url-detector@main
+        with:
+          version: latest  # Pin a SARIF-capable release for reproducible scans.
+          scan-patterns: "src/**/*"
+          format: sarif
+          output-file: scan-results.sarif
+
+      - name: Upload SARIF report
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: scan-results.sarif
+          category: url-detector
+```
+
 ### Action Inputs
 
 | Input | Description | Default |
@@ -498,7 +540,7 @@ ref) for reproducible scans.
 | `ignore-domains` | Domains to ignore (space-separated, supports wildcards) | `''` |
 | `include-comments` | Also scan commented-out lines for URLs | `false` |
 | `include-non-fqdn` | Include non-fully qualified domain names like "localhost" | `false` |
-| `format` | Output format: table, json, csv | `table` |
+| `format` | Output format: `table`, `json`, `csv`, or `sarif` | `table` |
 | `output-file` | Output file path | `''` |
 | `fail-on-error` | Exit with non-zero code if any URLs are found | `false` |
 | `concurrency` | Maximum number of files to scan concurrently | `10` |

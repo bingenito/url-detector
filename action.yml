@@ -34,7 +34,7 @@ inputs:
     required: false
     default: false
   format:
-    description: 'Output format: table, json, csv. Leave empty to use the tool default or a configuration file'
+    description: 'Output format: table, json, csv, sarif. Leave empty to use the tool default or a configuration file'
     required: false
     default: ''
   output-file:
